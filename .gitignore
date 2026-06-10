@@ -1,0 +1,70 @@
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.token
+*.pem
+*.key
+credentials.json
+secrets/
+
+# Data and generated outputs
+data/
+logs/
+output/
+outputs/
+results/
+reports/
+*.parquet
+*.orc
+*.avro
+*.arrow
+*.feather
+*.log
+
+# Spark, Hadoop and Hive runtime state
+spark-warehouse/
+metastore_db/
+derby.log
+.hadoop/
+.sparkStaging/
+
+# Course/report artifacts
+*.docx
+*.pdf
+*.pptx
+*.xlsx
+rendered-pages/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak

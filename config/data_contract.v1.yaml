@@ -1,0 +1,264 @@
+version: v1
+contract_name: a_share_layer_1_2_data_contract
+
+canonical_key:
+  daily_research_key:
+    - trade_date
+    - instrument
+  date_format: yyyy-MM-dd
+  instrument_format: tushare_style_exchange_suffix
+  instrument_examples:
+    shanghai: 600000.SH
+    shenzhen: 000001.SZ
+
+trading_calendar:
+  primary_source: AKShare
+  exchange_scope:
+    - SSE
+    - SZSE
+  canonical_table: dwd.trade_calendar
+  alignment_rule: all_daily_research_tables_align_to_canonical_trading_days
+
+adjustment_policy:
+  preserve_raw_prices: true
+  research_adjustment_type: forward_adjusted
+  adjustment_factor_source: AKShare
+  raw_price_columns:
+    - open
+    - high
+    - low
+    - close
+    - pre_close
+  forward_adjusted_columns:
+    - open_fwd_adj
+    - high_fwd_adj
+    - low_fwd_adj
+    - close_fwd_adj
+    - pre_close_fwd_adj
+  forbid_implicit_price_semantics: true
+
+time_semantics:
+  required_event_dates:
+    - report_period
+    - announcement_date
+    - availability_date
+  conservative_availability_rule: next_trading_day_after_announcement_date_when_timestamp_missing
+  point_in_time_join_field: availability_date
+  forbid_future_information: true
+
+source_priority:
+  stock_daily:
+    primary: AKShare
+    restricted_token_fallback: TuShare.daily_non_adjusted
+  index_daily:
+    primary: AKShare
+  adjust_factor:
+    primary: AKShare
+  trading_calendar:
+    primary: AKShare
+  trading_status:
+    primary: AKShare
+  financials:
+    primary: TuShare
+    restricted_token_behavior: optional_empty
+  dividend:
+    primary: TuShare
+    restricted_token_behavior: optional_empty
+  industry:
+    primary: TuShare
+    standard: Shenwan_Level_1
+    restricted_token_fallback: TuShare.stock_basic_industry
+  require_source_system_column: true
+  forbid_silent_source_mixing: true
+
+raw_layer:
+  append_only: true
+  partition_field: ingest_date
+  required_audit_columns:
+    - source_system
+    - source_endpoint
+    - ingest_date
+    - ingest_batch_id
+    - ingest_ts
+    - raw_payload_hash
+  tables:
+    raw.stock_daily:
+      source: AKShare
+      grain:
+        - trade_date
+        - instrument
+        - ingest_batch_id
+    raw.index_daily:
+      source: AKShare
+      grain:
+        - trade_date
+        - index_code
+        - ingest_batch_id
+    raw.adjust_factor:
+      source: AKShare
+      grain:
+        - trade_date
+        - instrument
+        - ingest_batch_id
+    raw.trading_status:
+      source: AKShare
+      grain:
+        - trade_date
+        - instrument
+        - ingest_batch_id
+    raw.trading_calendar:
+      source: AKShare
+      grain:
+        - calendar_date
+        - exchange
+        - ingest_batch_id
+    raw.financials:
+      source: TuShare
+      grain:
+        - instrument
+        - report_period
+        - statement_type
+        - announcement_date
+        - ingest_batch_id
+    raw.dividend:
+      source: TuShare
+      grain:
+        - instrument
+        - announcement_date
+        - plan_id
+        - ingest_batch_id
+    raw.industry:
+      source: TuShare
+      grain:
+        - instrument
+        - industry_standard
+        - effective_date
+        - ingest_batch_id
+
+storage:
+  hdfs_root: /quant/v1
+  canonical_format: parquet
+  raw_path_template: /quant/v1/raw/{table_name}/ingest_date={yyyy-MM-dd}/
+  canonical_path_template: /quant/v1/{layer}/{table_name}/trade_date={yyyy-MM-dd}/
+  preferred_canonical_partition: trade_date
+  forbid_csv_as_primary_storage: true
+  forbid_symbol_first_partitioning_v1: true
+
+engineering_layers:
+  raw:
+    purpose: immutable_source_snapshots
+    mutability: append_only
+  ods:
+    purpose: normalized_source_fields_and_types
+    mutability: rebuildable_from_raw
+  dwd:
+    purpose: cleaned_aligned_point_in_time_daily_detail
+    mutability: rebuildable_from_raw_and_ods
+  dws:
+    purpose: research_wide_tables_and_factor_panels
+    mutability: rebuildable_from_dwd
+  ads:
+    purpose: signals_target_portfolios_rebalance_suggestions
+    mutability: rebuildable_from_dws_and_dwd
+
+canonical_tables:
+  dwd.trade_calendar:
+    grain:
+      - calendar_date
+      - exchange
+  dwd.stock_daily_clean:
+    grain:
+      - trade_date
+      - instrument
+    must_preserve_raw_prices: true
+    must_include_forward_adjusted_prices: true
+  dwd.index_daily_clean:
+    grain:
+      - trade_date
+      - index_code
+  dwd.instrument_status_daily:
+    grain:
+      - trade_date
+      - instrument
+  dwd.fundamental_pit:
+    grain:
+      - trade_date
+      - instrument
+    visibility_field: availability_date
+    quality_fields:
+      - roe
+      - net_profit_yoy
+    valuation_fields:
+      - pe_ttm
+      - pb
+      - turnover_rate
+  dwd.dividend_pit:
+    grain:
+      - trade_date
+      - instrument
+    visibility_field: availability_date
+  dwd.industry_pit:
+    grain:
+      - trade_date
+      - instrument
+    visibility_field: availability_date
+  dws.factor_panel:
+    grain:
+      - trade_date
+      - instrument
+    market_fields:
+      - ret_20d
+      - ret_60d
+      - ma_20d
+      - ma_60d
+      - ma_slope_20d
+      - volatility_20d
+      - max_drawdown_20d
+      - avg_amount_20d
+    fundamental_fields:
+      - roe
+      - net_profit_yoy
+      - pe_ttm
+      - pb
+      - turnover_20d
+    status_fields:
+      - is_st
+      - is_suspended
+      - is_long_suspended
+      - is_new_listing
+      - is_trade_eligible
+  ads.signal:
+    grain:
+      - trade_date
+      - instrument
+      - signal_name
+  ads.candidate_pool:
+    grain:
+      - trade_date
+      - instrument
+  ads.target_portfolio:
+    grain:
+      - trade_date
+      - instrument
+  ads.rebalance_suggestion:
+    grain:
+      - trade_date
+      - instrument
+  ads.strategy_suggestion:
+    grain:
+      - trade_date
+      - instrument
+      - strategy_id
+    strategy_ids:
+      - ultra_short
+      - medium_short
+    research_only: true
+
+validation_gates:
+  before_dwd:
+    - required_key_fields_non_null
+    - dates_align_to_canonical_calendar
+    - instrument_matches_canonical_format
+    - raw_audit_columns_present
+    - duplicate_keys_resolved_deterministically_downstream
+    - point_in_time_tables_use_availability_date

@@ -1,0 +1,140 @@
+version: v1
+layer_name: data_engineering
+
+storage:
+  hdfs_root: /quant/v1
+  primary_format: parquet
+  csv_policy: exchange_or_inspection_only
+  databases:
+    - raw
+    - ods
+    - dwd
+    - dws
+    - ads
+
+partition_policy:
+  forbid_symbol_first_partitioning: true
+  layers:
+    raw:
+      default_partition: ingest_date
+    ods:
+      daily_market_partition: trade_date
+      event_data_partition: ingest_date
+    dwd:
+      default_partition: trade_date
+    dws:
+      default_partition: trade_date
+    ads:
+      default_partition: trade_date
+
+layers:
+  raw:
+    role: immutable_source_snapshots
+    mutability: append_only
+    hdfs_path_template: /quant/v1/raw/{table_name}/ingest_date={date}/
+  ods:
+    role: standardized_source_details
+    mutability: rebuildable
+    hdfs_path_template: /quant/v1/ods/{table_name}/{partition_field}={date}/
+  dwd:
+    role: cleaned_aligned_point_in_time_details
+    mutability: rebuildable
+    hdfs_path_template: /quant/v1/dwd/{table_name}/trade_date={date}/
+  dws:
+    role: research_wide_tables_and_factor_panels
+    mutability: rebuildable
+    hdfs_path_template: /quant/v1/dws/{table_name}/trade_date={date}/
+  ads:
+    role: signals_candidate_pools_target_portfolios_suggestion_sheets
+    mutability: rebuildable
+    hdfs_path_template: /quant/v1/ads/{table_name}/trade_date={date}/
+
+spark_jobs:
+  raw_to_ods_market_daily:
+    inputs:
+      - raw.stock_daily
+      - raw.index_daily
+      - raw.adjust_factor
+      - raw.trading_status
+      - raw.trading_calendar
+    outputs:
+      - ods.stock_daily
+      - ods.index_daily
+      - ods.adjust_factor
+      - ods.trading_status
+      - ods.trading_calendar
+  raw_to_ods_fundamental_events:
+    inputs:
+      - raw.financials
+      - raw.dividend
+      - raw.industry
+    outputs:
+      - ods.financials
+      - ods.dividend
+      - ods.industry
+  ods_to_dwd_calendar_status:
+    inputs:
+      - ods.trading_calendar
+      - ods.trading_status
+    outputs:
+      - dwd.trade_calendar
+      - dwd.instrument_status_daily
+  ods_to_dwd_market_clean:
+    inputs:
+      - ods.stock_daily
+      - ods.index_daily
+      - ods.adjust_factor
+      - dwd.trade_calendar
+    outputs:
+      - dwd.stock_daily_clean
+      - dwd.index_daily_clean
+  ods_to_dwd_pit_events:
+    inputs:
+      - ods.financials
+      - ods.dividend
+      - ods.industry
+      - dwd.trade_calendar
+    outputs:
+      - dwd.fundamental_pit
+      - dwd.dividend_pit
+      - dwd.industry_pit
+  dwd_to_dws_factor_panel:
+    inputs:
+      - dwd.stock_daily_clean
+      - dwd.instrument_status_daily
+      - dwd.fundamental_pit
+      - dwd.industry_pit
+    outputs:
+      - dws.factor_panel
+  dws_to_ads_research_outputs:
+    inputs:
+      - dws.factor_panel
+      - dwd.stock_daily_clean
+      - dwd.instrument_status_daily
+    outputs:
+      - ads.signal
+      - ads.candidate_pool
+      - ads.target_portfolio
+      - ads.rebalance_suggestion
+      - ads.strategy_suggestion
+
+quality_gates:
+  required_before_downstream_write:
+    - required_keys_non_null
+    - canonical_date_format_valid
+    - canonical_instrument_format_valid
+    - no_duplicate_target_keys
+    - daily_tables_align_to_trade_calendar
+    - price_semantics_explicit
+    - point_in_time_tables_use_availability_date
+    - row_counts_logged
+    - rejected_rows_logged
+
+write_semantics:
+  raw:
+    append_only: true
+    overwrite_allowed: false
+  downstream:
+    overwrite_scope: validated_target_partitions_only
+    require_created_batch_id: true
+    require_created_ts: true

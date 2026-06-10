@@ -1,0 +1,81 @@
+version: v1
+purpose: research_first_a_share_quant_pipeline
+
+scope:
+  market: A-share
+  data_frequency:
+    source: daily
+    research_cycles:
+      - daily_ultra_short_review
+      - weekly_medium_short_review
+  strategy_direction: ultra_short_and_medium_short_research_suggestions
+  account_direction: long_only
+  execution_mode: rebalance_suggestion_sheet_only
+  primary_goal: reproducible_research
+
+boundaries:
+  market_scope:
+    universe: A-share
+    long_only: true
+    exclude_st: true
+    exclude_long_suspensions: true
+    exclude_new_listings_below_age_threshold: true
+    listing_age_threshold_trading_days: 60
+  data_source_priority:
+    market_data_primary: AKShare
+    fundamentals_primary: TuShare
+    dividends_primary: TuShare
+    industry_classification_primary: TuShare
+    industry_classification_standard: Shenwan_Level_1
+    require_source_tags_on_raw_records: true
+    forbid_silent_source_mixing: true
+  rebalancing:
+    frequency: weekly
+    execution_day: first_trading_day_of_week
+    signal_timing: after_prior_close
+    discretionary_non_rebalance_trades: risk_rule_only
+  strategy_suggestions:
+    ultra_short:
+      holding_period_trading_days: 1-5
+      review_frequency: daily
+      research_only: true
+    medium_short:
+      holding_period_trading_days: 10-20
+      review_frequency: weekly
+      research_only: true
+  adjustment_policy:
+    preserve_raw_prices: true
+    research_feature_adjustment: forward_adjusted
+    require_signal_backtest_adjustment_consistency: true
+  factor_groups:
+    - trend
+    - risk
+    - quality
+    - tradability_liquidity
+  benchmark:
+    primary: CSI300
+    secondary_optional: CSI500
+
+non_goals_v1:
+  - auto_trading
+  - broker_integration
+  - low_latency_trading
+  - intraday_execution
+  - multi_asset_expansion
+  - deep_learning
+  - reinforcement_learning
+
+storage_defaults:
+  canonical_format: parquet
+  preferred_partition: trade_date
+  raw_layer_append_only: true
+
+audit_requirements:
+  changes_to_boundaries_must_update:
+    - docs/design/v1_system_scope.md
+    - docs/design/v1_data_contract.md
+    - docs/design/v1_data_engineering_layer.md
+    - config/system_scope.v1.yaml
+    - config/data_contract.v1.yaml
+    - affected_code
+    - affected_documentation
